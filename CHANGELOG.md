@@ -11,6 +11,7 @@ El formato está basado en [Keep a Changelog 1.1.0](https://keepachangelog.com/e
 ## [Unreleased]
 
 ### Agregado
+- Instrucción `HEALTHCHECK` en los `Dockerfile` de `python-service` y `node-service`, más documentación operativa en `backend/README.md`.
 - Tabla `producto` (`id_producto`, `nombre_producto`, `descripcion`, `precio`, `stock`) y endpoints CRUD `/productos` en `python-service` y `node-service` sobre la BD `ETTRANSVERSAL`.
 - Carpeta `backend/` con microservicio base en Python (`python-service`, FastAPI), microservicio base en Node.js (`node-service`, Express), `docker-compose.yml` con PostgreSQL (`ETTRANSVERSAL`), plantilla `.env.example` y conexión a BD lista (tablas y campos pendientes).
 - Reglas de Python y Node.js en `.gitignore` para excluir `__pycache__/`, `.venv/`, `node_modules/` y archivos temporales.
