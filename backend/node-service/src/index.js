@@ -1,17 +1,69 @@
 const express = require("express");
 const config = require("./config");
 const { checkDbConnection, initDb, pool } = require("./database");
+const {
+  actualizarProducto,
+  crearProducto,
+  eliminarProducto,
+  ensureTables,
+  listarProductos,
+  obtenerProductoPorId,
+} = require("./models");
 
 const app = express();
 app.use(express.json());
+
+function parseIdProducto(rawId) {
+  const id = Number(rawId);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+function validarProducto(body, { partial = false } = {}) {
+  const errores = [];
+  const datos = {};
+
+  if (!partial || body.nombre_producto !== undefined) {
+    if (typeof body.nombre_producto !== "string" || body.nombre_producto.trim() === "") {
+      errores.push("nombre_producto debe ser un string no vacio");
+    } else {
+      datos.nombre_producto = body.nombre_producto.trim();
+    }
+  }
+
+  if (!partial || body.descripcion !== undefined) {
+    if (typeof body.descripcion !== "string" || body.descripcion.trim() === "") {
+      errores.push("descripcion debe ser un string no vacio");
+    } else {
+      datos.descripcion = body.descripcion.trim();
+    }
+  }
+
+  if (!partial || body.precio !== undefined) {
+    if (!Number.isInteger(body.precio) || body.precio < 0) {
+      errores.push("precio debe ser un numero entero mayor o igual a 0");
+    } else {
+      datos.precio = body.precio;
+    }
+  }
+
+  if (!partial || body.stock !== undefined) {
+    if (!Number.isInteger(body.stock) || body.stock < 0) {
+      errores.push("stock debe ser un numero entero mayor o igual a 0");
+    } else {
+      datos.stock = body.stock;
+    }
+  }
+
+  return { errores, datos };
+}
 
 app.get("/", (_req, res) => {
   res.json({
     service: config.serviceName,
     runtime: "nodejs-express",
     database: config.db.database,
+    table: "producto",
     status: "running",
-    models_status: "pending_table_definitions",
   });
 });
 
@@ -34,10 +86,96 @@ app.get("/health", async (_req, res) => {
   }
 });
 
+app.get("/productos", async (_req, res) => {
+  try {
+    const productos = await listarProductos();
+    res.json(productos);
+  } catch (err) {
+    console.error("[node-service] Error al listar productos:", err.message);
+    res.status(500).json({ detail: "Error al listar productos" });
+  }
+});
+
+app.get("/productos/:id_producto", async (req, res) => {
+  const id = parseIdProducto(req.params.id_producto);
+  if (!id) {
+    return res.status(400).json({ detail: "id_producto debe ser un entero positivo" });
+  }
+
+  try {
+    const producto = await obtenerProductoPorId(id);
+    if (!producto) {
+      return res.status(404).json({ detail: `Producto ${id} no encontrado` });
+    }
+    return res.json(producto);
+  } catch (err) {
+    console.error("[node-service] Error al obtener producto:", err.message);
+    return res.status(500).json({ detail: "Error al obtener producto" });
+  }
+});
+
+app.post("/productos", async (req, res) => {
+  const { errores, datos } = validarProducto(req.body || {}, { partial: false });
+  if (errores.length > 0) {
+    return res.status(400).json({ detail: errores });
+  }
+
+  try {
+    const creado = await crearProducto(datos);
+    return res.status(201).json(creado);
+  } catch (err) {
+    console.error("[node-service] Error al crear producto:", err.message);
+    return res.status(500).json({ detail: "Error al crear producto" });
+  }
+});
+
+app.put("/productos/:id_producto", async (req, res) => {
+  const id = parseIdProducto(req.params.id_producto);
+  if (!id) {
+    return res.status(400).json({ detail: "id_producto debe ser un entero positivo" });
+  }
+
+  const { errores, datos } = validarProducto(req.body || {}, { partial: true });
+  if (errores.length > 0) {
+    return res.status(400).json({ detail: errores });
+  }
+
+  try {
+    const actualizado = await actualizarProducto(id, datos);
+    if (!actualizado) {
+      return res.status(404).json({ detail: `Producto ${id} no encontrado` });
+    }
+    return res.json(actualizado);
+  } catch (err) {
+    console.error("[node-service] Error al actualizar producto:", err.message);
+    return res.status(500).json({ detail: "Error al actualizar producto" });
+  }
+});
+
+app.delete("/productos/:id_producto", async (req, res) => {
+  const id = parseIdProducto(req.params.id_producto);
+  if (!id) {
+    return res.status(400).json({ detail: "id_producto debe ser un entero positivo" });
+  }
+
+  try {
+    const eliminado = await eliminarProducto(id);
+    if (!eliminado) {
+      return res.status(404).json({ detail: `Producto ${id} no encontrado` });
+    }
+    return res.status(204).send();
+  } catch (err) {
+    console.error("[node-service] Error al eliminar producto:", err.message);
+    return res.status(500).json({ detail: "Error al eliminar producto" });
+  }
+});
+
 const server = app.listen(config.port, "0.0.0.0", async () => {
   console.log(`[node-service] Escuchando en http://0.0.0.0:${config.port}`);
   try {
     await initDb();
+    await ensureTables();
+    console.log("[node-service] Tabla producto verificada/creada correctamente");
   } catch (err) {
     console.warn("[node-service] No se pudo inicializar la BD al arrancar:", err.message);
   }
