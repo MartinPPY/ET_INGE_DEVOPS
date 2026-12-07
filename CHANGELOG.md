@@ -1,0 +1,33 @@
+# Registro de Cambios (`CHANGELOG.md`)
+
+Todos los cambios notables en este proyecto serán documentados en este archivo.
+
+El formato está basado en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y este proyecto adhiere a [Versionado Semántico 2.0.0](https://semver.org/lang/es/).
+
+> **Regla de contribución:** Cada Pull Request que introduzca cambios relevantes para usuarios, despliegue o configuración del proyecto debe registrar una entrada bajo la sección `[Unreleased]` siguiendo las pautas de [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
+## [Unreleased]
+
+### Agregado
+- Documentación inicial del proyecto y estrategia de **Trunk-Based Development** en `README.md` y `AGENTS.md`.
+- Guía de contribución con convenciones de ramas, Conventional Commits, Pull Requests y validación por pipeline en `CONTRIBUTING.md`.
+- Código de Conducta adaptado a Contributor Covenant v2.1 con normas de convivencia para revisiones de código y branching en `CODE_OF_CONDUCT.md`.
+- Convención oficial y expresión regular para nombres de ramas en `Nombre.md`.
+- Registro de cambios inicial en `CHANGELOG.md`.
+
+### Cambiado
+<!-- Cambios en funcionalidades existentes -->
+
+### Obsoleto
+<!-- Funcionalidades que serán eliminadas próximamente -->
+
+### Eliminado
+<!-- Funcionalidades eliminadas en esta versión -->
+
+### Corregido
+<!-- Correcciones de errores -->
+
+### Seguridad
+<!-- Cambios relacionados con vulnerabilidades o endurecimiento de seguridad -->
