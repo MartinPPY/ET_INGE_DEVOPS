@@ -11,6 +11,10 @@ El formato está basado en [Keep a Changelog 1.1.0](https://keepachangelog.com/e
 ## [Unreleased]
 
 ### Agregado
+- Infraestructura base en AWS con Terraform (`terraform/`) para el proyecto `et`: VPC, EKS (`et-eks`), RDS PostgreSQL, ALB (con listeners para Kiali y Prometheus), Security Groups, ECR dinámico y CloudWatch + Container Insights.
+- Manifiestos base de Kubernetes (`k8s/`) con namespace `et` habilitado para inyección de sidecars de Istio y Services NodePort públicos para Kiali y Prometheus.
+- Guía operativa de despliegue, configuración del clúster, Istio, Kiali, Prometheus, CloudWatch y limpieza en `COMANDOS.md`.
+- Archivo `.gitignore` para excluir estado/caché de Terraform, archivos `*.tfvars`, secretos y binarios de Istio.
 - Documentación inicial del proyecto y estrategia de **Trunk-Based Development** en `README.md` y `AGENTS.md`.
 - Guía de contribución con convenciones de ramas, Conventional Commits, Pull Requests y validación por pipeline en `CONTRIBUTING.md`.
 - Código de Conducta adaptado a Contributor Covenant v2.1 con normas de convivencia para revisiones de código y branching en `CODE_OF_CONDUCT.md`.
