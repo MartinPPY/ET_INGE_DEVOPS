@@ -1,7 +1,3 @@
-data "aws_caller_identity" "current" {}
-
-data "aws_region" "current" {}
-
 # --- Security groups ---
 
 resource "aws_security_group" "alb" {
@@ -101,14 +97,4 @@ resource "aws_vpc_security_group_egress_rule" "rds_all" {
   security_group_id = aws_security_group.rds.id
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
-}
-
-# --- ECR ---
-
-resource "aws_ecr_repository" "ms" {
-  for_each = var.microservices
-
-  name                 = "${var.name}/${each.key}"
-  image_tag_mutability = "MUTABLE"
-  force_delete         = true
 }

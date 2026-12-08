@@ -69,6 +69,21 @@ resource "aws_lb_listener_rule" "ms" {
       values = each.value.path_patterns
     }
   }
+
+  dynamic "transform" {
+    for_each = each.value.rewrite_prefix != null ? [each.value.rewrite_prefix] : []
+
+    content {
+      type = "url-rewrite"
+
+      url_rewrite_config {
+        rewrite {
+          regex   = "^/${transform.value}(?:/(.*))?$"
+          replace = "/$1"
+        }
+      }
+    }
+  }
 }
 
 # Dashboards del mesh: un listener por herramienta para no reescribir rutas (Kiali usa web_root /kiali).

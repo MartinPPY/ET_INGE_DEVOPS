@@ -8,9 +8,10 @@ variable "vpc_id" {
 
 variable "microservices" {
   type = map(object({
-    node_port     = number
-    path_patterns = list(string)
-    health_path   = string
+    node_port      = number
+    path_patterns  = list(string)
+    health_path    = string
+    rewrite_prefix = optional(string)
   }))
 }
 

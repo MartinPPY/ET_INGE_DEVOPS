@@ -11,6 +11,10 @@ El formato está basado en [Keep a Changelog 1.1.0](https://keepachangelog.com/e
 ## [Unreleased]
 
 ### Agregado
+- Manifiestos de Kubernetes en `k8s/backend/` (`configmap.yaml`, `python-service.yaml`, `node-service.yaml`) para desplegar los microservicios del backend desde **Docker Hub** con `NodePort` (`30081`/`30082`), etiquetas de Istio/Kiali, probes diferenciados y límites de recursos para CloudWatch Container Insights.
+- Reglas de `URL Rewrite` (`transform` / `url_rewrite_config`) en el módulo `terraform/modules/alb` para exponer `/python/*` y `/node/*` en el puerto `80` sin modificar el código de `backend/`.
+- Recurso `aws_db_parameter_group` en `terraform/modules/rds` con `rds.force_ssl = 0` para compatibilidad directa de `node-service` con RDS PostgreSQL en subred privada.
+- Outputs `microservice_urls` y variable `dockerhub_namespace` en `terraform/`.
 - Instrucción `HEALTHCHECK` en los `Dockerfile` de `python-service` y `node-service`, más documentación operativa en `backend/README.md`.
 - Tabla `producto` (`id_producto`, `nombre_producto`, `descripcion`, `precio`, `stock`) y endpoints CRUD `/productos` en `python-service` y `node-service` sobre la BD `ETTRANSVERSAL`.
 - Carpeta `backend/` con microservicio base en Python (`python-service`, FastAPI), microservicio base en Node.js (`node-service`, Express), `docker-compose.yml` con PostgreSQL (`ETTRANSVERSAL`), plantilla `.env.example` y conexión a BD lista (tablas y campos pendientes).
@@ -26,13 +30,14 @@ El formato está basado en [Keep a Changelog 1.1.0](https://keepachangelog.com/e
 - Registro de cambios inicial en `CHANGELOG.md`.
 
 ### Cambiado
-<!-- Cambios en funcionalidades existentes -->
+- Registro de contenedores migrado de Amazon ECR a **Docker Hub** (repositorios públicos) en `terraform/outputs.tf`, `terraform/terraform.tfvars.example`, `COMANDOS.md` y `README.md`.
+- Valores por defecto de RDS y microservicios en `terraform/variables.tf` y `terraform/terraform.tfvars.example` alineados con el backend (`db_name = "ettransversal"`, `db_username = "et_user"`, `python-service` en `30081` y `node-service` en `30082`).
 
 ### Obsoleto
 <!-- Funcionalidades que serán eliminadas próximamente -->
 
 ### Eliminado
-<!-- Funcionalidades eliminadas en esta versión -->
+- Recursos y outputs de Amazon ECR (`aws_ecr_repository`, `ecr_repository_urls`, `ecr_registry` y `ecr_login_command`) en `terraform/`.
 
 ### Corregido
 <!-- Correcciones de errores -->

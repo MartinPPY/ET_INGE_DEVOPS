@@ -6,6 +6,21 @@ resource "aws_db_subnet_group" "this" {
   tags = { Name = "${var.name}-db-subnets" }
 }
 
+# RDS PostgreSQL 15+ activa rds.force_ssl=1 por defecto; en subred privada aislada
+# se deshabilita para compatibilidad directa con clientes sin TLS (como node-postgres pg).
+resource "aws_db_parameter_group" "this" {
+  name   = "${var.name}-postgres-params"
+  family = "postgres${split(".", var.engine_version)[0]}"
+
+  parameter {
+    name         = "rds.force_ssl"
+    value        = "0"
+    apply_method = "pending-reboot"
+  }
+
+  tags = { Name = "${var.name}-postgres-params" }
+}
+
 resource "aws_db_instance" "this" {
   identifier     = "${var.name}-postgres"
   engine         = "postgres"
@@ -21,6 +36,7 @@ resource "aws_db_instance" "this" {
   port     = 5432
 
   db_subnet_group_name   = aws_db_subnet_group.this.name
+  parameter_group_name   = aws_db_parameter_group.this.name
   vpc_security_group_ids = [var.sg_id]
   # Fija la AZ de la subred de datos para que la instancia no caiga en la subred de apps.
   availability_zone   = var.availability_zone

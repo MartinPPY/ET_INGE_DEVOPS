@@ -8,6 +8,12 @@ variable "project_name" {
   default = "et"
 }
 
+variable "dockerhub_namespace" {
+  description = "Usuario u organización de Docker Hub donde se almacenan las imágenes de los microservicios."
+  type        = string
+  default     = ""
+}
+
 variable "azs" {
   description = "Dos AZs; vacío = las dos primeras disponibles de la región."
   type        = list(string)
@@ -83,7 +89,7 @@ variable "db_allocated_storage" {
 
 variable "db_name" {
   type    = string
-  default = "appdb"
+  default = "ettransversal"
 }
 
 variable "db_username" {
@@ -97,11 +103,12 @@ variable "db_password" {
 }
 
 variable "microservices" {
-  description = "Microservicios expuestos por el ALB vía NodePort. La clave nombra repo ECR, target group y reglas."
+  description = "Microservicios expuestos por el ALB vía NodePort (imágenes servidas desde Docker Hub). La clave nombra target group, reglas y alarmas CloudWatch."
   type = map(object({
-    node_port     = number
-    path_patterns = list(string)
-    health_path   = string
+    node_port      = number
+    path_patterns  = list(string)
+    health_path    = string
+    rewrite_prefix = optional(string)
   }))
   default = {}
 
@@ -114,10 +121,15 @@ variable "microservices" {
     condition     = alltrue([for k in keys(var.microservices) : can(regex("^[a-z0-9-]{1,24}$", k))])
     error_message = "Las claves deben ser [a-z0-9-] de hasta 24 caracteres (límite de 32 del nombre del target group)."
   }
+
+  validation {
+    condition     = alltrue([for k, v in var.microservices : v.rewrite_prefix == null || can(regex("^[a-z0-9-]+$", v.rewrite_prefix))])
+    error_message = "rewrite_prefix debe ser null o contener solo caracteres [a-z0-9-] sin barras."
+  }
 }
 
 variable "observability" {
-  description = "Dashboards del mesh (addons de Istio) publicados en un listener propio del ALB vía NodePort. Separado de microservices para no crear repos ECR."
+  description = "Dashboards del mesh (addons de Istio) publicados en un listener propio del ALB vía NodePort."
   type = map(object({
     listener_port = number
     node_port     = number

@@ -1,10 +1,11 @@
-# Despliegue de clúster EKS con Terraform, Istio, Kiali, Prometheus y CloudWatch (et)
+# Despliegue de clúster EKS con Terraform, Docker Hub, Istio, Kiali, Prometheus y CloudWatch (et)
 
 Reemplaza los marcadores antes de ejecutar cada comando:
 
 - `<ACCOUNT_ID>`: ID de la cuenta AWS (paso 0).
-- `<ALB_DNS>`: host del output `alb_dns_name`, sin `http://` (paso 1).
-- `<RDS_ENDPOINT>`: output `rds_endpoint` (paso 1).
+- `<DOCKERHUB_USER>`: usuario u organización de Docker Hub con repositorios públicos para `python-service` y `node-service`.
+- `<ALB_DNS>`: host del output `alb_dns_name`, sin `http://` (paso 2).
+- `<RDS_ENDPOINT>`: output `rds_endpoint` (paso 2).
 - `<DB_PASSWORD>`: valor de `db_password` en `terraform/terraform.tfvars`.
 
 ## 0. Prerrequisitos
@@ -13,10 +14,13 @@ Reemplaza los marcadores antes de ejecutar cada comando:
 # Muestra la versión de Terraform; se requiere 1.10 o superior.
 terraform version
 
+# Muestra la versión de Docker CLI para construir y subir imágenes a Docker Hub.
+docker version
+
 # Muestra la versión del cliente kubectl sin conectarse a ningún clúster.
 kubectl version --client
 
-# Muestra la versión de istioctl (instalado con winget); debe ser 1.32.x para calzar con los addons del paso 3.
+# Muestra la versión de istioctl (instalado con winget); debe ser 1.32.x para calzar con los addons del paso 4.
 istioctl version --remote=false
 
 # Muestra la versión de eksctl (instalado con winget).
@@ -28,11 +32,26 @@ aws sts get-caller-identity --query Account --output text
 # Crea terraform.tfvars desde el archivo de ejemplo (ignorado por Git).
 Copy-Item terraform/terraform.tfvars.example terraform/terraform.tfvars
 
-# Abre terraform.tfvars para definir db_password (mínimo 8 caracteres, sin /, @, " ni espacios).
+# Abre terraform.tfvars para definir dockerhub_namespace y db_password (mínimo 8 caracteres, sin /, @, " ni espacios).
 notepad terraform/terraform.tfvars
 ```
 
-## 1. Infraestructura con Terraform
+## 1. Construir y publicar imágenes en Docker Hub
+
+```powershell
+# Inicia sesión en Docker Hub.
+docker login
+
+# Construye y sube la imagen del microservicio Python (FastAPI, puerto 8001).
+docker build -t <DOCKERHUB_USER>/python-service:latest backend/python-service
+docker push <DOCKERHUB_USER>/python-service:latest
+
+# Construye y sube la imagen del microservicio Node.js (Express, puerto 8002).
+docker build -t <DOCKERHUB_USER>/node-service:latest backend/node-service
+docker push <DOCKERHUB_USER>/node-service:latest
+```
+
+## 2. Infraestructura con Terraform
 
 ```powershell
 # Descarga el provider de AWS e inicializa el directorio de Terraform.
@@ -41,17 +60,17 @@ terraform -chdir=terraform init
 # Valida la sintaxis y la configuración de todos los módulos de Terraform.
 terraform -chdir=terraform validate
 
-# Previsualiza la infraestructura a crear: VPC, EKS, RDS, ALB, CloudWatch y Container Insights.
+# Previsualiza la infraestructura a crear: VPC, EKS, RDS (ettransversal), ALB (con URL Rewrite), CloudWatch y Container Insights.
 terraform -chdir=terraform plan
 
 # Crea VPC, EKS (3 nodos t3.large), RDS, ALB, CloudWatch y Container Insights; tarda unos 15-20 minutos.
 terraform -chdir=terraform apply
 
-# Muestra los outputs: alb_dns_name, kiali_url, prometheus_url, rds_endpoint y las URLs de CloudWatch.
+# Muestra los outputs: alb_dns_name, microservice_urls, kiali_url, prometheus_url, rds_endpoint y las URLs de CloudWatch.
 terraform -chdir=terraform output
 ```
 
-## 2. Conectar kubectl al clúster
+## 3. Conectar kubectl al clúster
 
 ```powershell
 # Agrega el contexto del clúster et-eks al kubeconfig local.
@@ -61,7 +80,7 @@ aws eks update-kubeconfig --region us-east-1 --name et-eks
 kubectl get nodes
 ```
 
-## 3. Instalar Istio, Prometheus y Kiali
+## 4. Instalar Istio, Prometheus y Kiali
 
 ```powershell
 # Instala solo istiod (perfil minimal): sin ingress gateway ni Service LoadBalancer, y mTLS en PERMISSIVE.
@@ -77,24 +96,48 @@ kubectl apply -f https://raw.githubusercontent.com/istio/istio/1.32.0/samples/ad
 kubectl -n istio-system get pods
 ```
 
-## 4. Configurar namespace base y Services de observabilidad
+## 5. Desplegar namespace, credenciales, observabilidad y microservicios
 
 ```powershell
-# Aplica k8s/: crea el namespace et con istio-injection=enabled y expone Kiali/Prometheus por NodePort.
-kubectl apply -R -f k8s/
+# Crea el namespace et con istio-injection=enabled.
+kubectl apply -f k8s/namespace.yaml
 
-# (Opcional) Cuando despliegues servicios que consuman RDS, crea el secret con las credenciales de la base de datos.
-kubectl -n et create secret generic db-credentials --from-literal=POSTGRES_HOST=<RDS_ENDPOINT> --from-literal=POSTGRES_PORT=5432 --from-literal=POSTGRES_DB=microservices_db --from-literal=POSTGRES_USER=microservices_user --from-literal=POSTGRES_PASSWORD=<DB_PASSWORD>
+# Expone Kiali (NodePort 30083) y Prometheus (NodePort 30084) para el ALB.
+kubectl apply -f k8s/observability/
+
+# Crea el Secret con las credenciales de RDS PostgreSQL antes de desplegar los pods del backend.
+kubectl -n et create secret generic db-credentials --from-literal=POSTGRES_HOST=<RDS_ENDPOINT> --from-literal=POSTGRES_PORT=5432 --from-literal=POSTGRES_DB=ettransversal --from-literal=POSTGRES_USER=et_user --from-literal=POSTGRES_PASSWORD=<DB_PASSWORD>
+
+# Aplica el ConfigMap compartido de configuración no sensible del backend.
+kubectl apply -f k8s/backend/configmap.yaml
+
+# Aplica los Deployments y Services NodePort (30081 y 30082) sustituyendo <DOCKERHUB_USER> al vuelo sin modificar los archivos en Git.
+(Get-Content k8s/backend/python-service.yaml -Raw) -replace '<DOCKERHUB_USER>', '<DOCKERHUB_USER>' | kubectl apply -f -
+(Get-Content k8s/backend/node-service.yaml -Raw) -replace '<DOCKERHUB_USER>', '<DOCKERHUB_USER>' | kubectl apply -f -
+
+# Espera a que ambos Deployments completen su rollout.
+kubectl -n et rollout status deployment/python-service
+kubectl -n et rollout status deployment/node-service
 ```
 
-## 5. Verificar Istio, Kiali y Prometheus
+## 6. Verificar microservicios, Istio, Kiali y Prometheus
 
 ```powershell
 # Muestra los labels del namespace; debe incluir istio-injection=enabled.
 kubectl get namespace et --show-labels
 
-# Lista los pods del namespace et (los nuevos pods desplegados aquí recibirán el sidecar istio-proxy).
-kubectl -n et get pods
+# Lista los pods y Services del namespace et; cada pod debe quedar en 2/2 Running (app + istio-proxy).
+kubectl -n et get pods,svc
+
+# Verifica los endpoints públicos de python-service a través del ALB (URL Rewrite /python/* -> /*).
+curl.exe "http://<ALB_DNS>/python"
+curl.exe "http://<ALB_DNS>/python/health"
+curl.exe "http://<ALB_DNS>/python/productos"
+
+# Verifica los endpoints públicos de node-service a través del ALB (URL Rewrite /node/* -> /*).
+curl.exe "http://<ALB_DNS>/node"
+curl.exe "http://<ALB_DNS>/node/health"
+curl.exe "http://<ALB_DNS>/node/productos"
 
 # Muestra el estado de sincronización de los sidecars con istiod.
 istioctl proxy-status
@@ -115,7 +158,7 @@ Start-Process http://<ALB_DNS>:9090
 curl.exe "http://<ALB_DNS>:9090/api/v1/query?query=istio_requests_total"
 ```
 
-## 6. Observabilidad: CloudWatch y Container Insights
+## 7. Observabilidad: CloudWatch y Container Insights
 
 ```powershell
 # Verifica que el add-on amazon-cloudwatch-observability está ACTIVE en el clúster et-eks.
@@ -167,14 +210,21 @@ kubectl -n amazon-cloudwatch logs daemonset/cloudwatch-agent --tail=50
 kubectl -n amazon-cloudwatch logs daemonset/fluent-bit --tail=50
 ```
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 ```powershell
-# Describe los pods de et para revisar probes, errores de imagen o inyección de sidecar.
+# Describe los pods de et para revisar probes, errores de imagen (Docker Hub) o inyección de sidecar.
 kubectl -n et describe pods
+
+# Revisa los logs de aplicación de ambos microservicios.
+kubectl -n et logs -l app=python-service -c python-service --tail=50
+kubectl -n et logs -l app=node-service -c node-service --tail=50
 
 # Lista los eventos del namespace et ordenados por fecha.
 kubectl -n et get events --sort-by=.lastTimestamp
+
+# Si modificaste el Parameter Group sobre una instancia RDS existente, reiníciala para aplicar rds.force_ssl=0.
+aws rds reboot-db-instance --region us-east-1 --db-instance-identifier et-postgres
 
 # Muestra los logs de istiod si falla la inyección de sidecars.
 kubectl -n istio-system logs deployment/istiod --tail=50
@@ -182,17 +232,17 @@ kubectl -n istio-system logs deployment/istiod --tail=50
 # Muestra los logs de Kiali si el dashboard no carga o no ve a Prometheus.
 kubectl -n istio-system logs deployment/kiali --tail=50
 
-# Muestra el estado de los targets del ALB para Kiali; deben estar healthy.
+# Muestra el estado de los targets del ALB para los microservicios y addons; deben estar healthy.
+aws elbv2 describe-target-health --target-group-arn (aws elbv2 describe-target-groups --names et-python-service --query 'TargetGroups[0].TargetGroupArn' --output text)
+aws elbv2 describe-target-health --target-group-arn (aws elbv2 describe-target-groups --names et-node-service --query 'TargetGroups[0].TargetGroupArn' --output text)
 aws elbv2 describe-target-health --target-group-arn (aws elbv2 describe-target-groups --names et-kiali --query 'TargetGroups[0].TargetGroupArn' --output text)
-
-# Muestra el estado de los targets del ALB para Prometheus; deben estar healthy.
 aws elbv2 describe-target-health --target-group-arn (aws elbv2 describe-target-groups --names et-prometheus --query 'TargetGroups[0].TargetGroupArn' --output text)
 ```
 
-## 8. Limpieza (para no consumir créditos)
+## 9. Limpieza (para no consumir créditos)
 
 ```powershell
-# Borra el namespace et y los Services públicos de Kiali/Prometheus.
+# Borra los microservicios, el namespace et y los Services públicos de Kiali/Prometheus.
 kubectl delete -R -f k8s/ --ignore-not-found
 
 # Borra el addon de Kiali.
