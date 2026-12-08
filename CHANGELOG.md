@@ -11,6 +11,7 @@ El formato está basado en [Keep a Changelog 1.1.0](https://keepachangelog.com/e
 ## [Unreleased]
 
 ### Agregado
+- Análisis estático y de seguridad en CI/CD: **SonarQube/SonarCloud** con Quality Gate bloqueante (`sonar-project.properties`), escaneo de secretos con **Gitleaks**, análisis de vulnerabilidades críticas en dependencias e imágenes con **Trivy** y **Snyk**, y actualizaciones automáticas con **Dependabot** (`.github/dependabot.yml`), interrumpiendo publicación y despliegue ante fallos críticos.
 - Pipeline de CI/CD en GitHub Actions (`.github/workflows/ci-cd.yml`) disparado en `push` a `develop`/`main` y `pull_request` hacia `main`, con construcción multi-stage de imágenes Docker, ejecución de pruebas unitarias dentro del contenedor, publicación condicionada a Docker Hub y etapa de despliegue a EKS.
 - Pruebas unitarias contenerizadas para `python-service` (`backend/python-service/tests/test_main.py` con `pytest` en `requirements-dev.txt`) y `node-service` (`backend/node-service/tests/index.test.js` con `node:test`).
 - Manifiestos de Kubernetes en `k8s/backend/` (`configmap.yaml`, `python-service.yaml`, `node-service.yaml`) para desplegar los microservicios del backend desde **Docker Hub** con `NodePort` (`30081`/`30082`), etiquetas de Istio/Kiali, probes diferenciados y límites de recursos para CloudWatch Container Insights.

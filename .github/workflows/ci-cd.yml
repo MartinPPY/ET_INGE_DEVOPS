@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build-and-test:
-    name: Build & Unit Tests (${{ matrix.service }})
+    name: Build, Unit Tests & Image Scan (${{ matrix.service }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -56,9 +56,113 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.service }}-runtime
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}-runtime
 
+      - name: Scan runtime image for critical vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ matrix.service }}:runtime
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL
+
+  security-scan:
+    name: Security Scan (Secrets & Dependencies)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository (full history for secret scanning)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Secret scanning (Gitleaks)
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/repo" \
+            zricethezav/gitleaks:latest \
+            detect --source=/repo --redact --verbose --exit-code 1
+
+      - name: Dependency, IaC & secret scan (Trivy FS)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL
+
+      - name: Check Snyk token availability
+        id: snyk_check
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          if [ -n "$SNYK_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::SNYK_TOKEN no esta configurado; se ejecuto Trivy FS + Gitleaks. Agrega SNYK_TOKEN en Secrets para habilitar tambien Snyk."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Node.js dependencies for Snyk scan
+        if: steps.snyk_check.outputs.enabled == 'true'
+        run: npm --prefix backend/node-service install --omit=dev
+
+      - name: Snyk dependency scan (Node.js)
+        if: steps.snyk_check.outputs.enabled == 'true'
+        uses: snyk/actions/node@master
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          args: --file=backend/node-service/package.json --severity-threshold=critical
+
+      - name: Snyk dependency scan (Python)
+        if: steps.snyk_check.outputs.enabled == 'true'
+        uses: snyk/actions/python-3.12@master
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          args: --file=backend/python-service/requirements.txt --severity-threshold=critical
+
+  sonarqube-analysis:
+    name: Static Code Analysis (SonarQube)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository (full history for SonarQube)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify SonarQube token
+        id: sonar_check
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::Falta el secret SONAR_TOKEN en GitHub Actions para ejecutar el analisis estatico de SonarQube/SonarCloud."
+            exit 1
+          fi
+
+      - name: SonarQube / SonarCloud Scan & Quality Gate
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || 'https://sonarcloud.io' }}
+        with:
+          args: >
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'MartinPPY_ET_INGE_DEVOPS' }}
+            ${{ vars.SONAR_ORGANIZATION && format('-Dsonar.organization={0}', vars.SONAR_ORGANIZATION) || '' }}
+            -Dsonar.qualitygate.wait=true
+
   publish-dockerhub:
     name: Publish to Docker Hub (${{ matrix.service }})
-    needs: build-and-test
+    needs:
+      - build-and-test
+      - security-scan
+      - sonarqube-analysis
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     strategy:
@@ -115,7 +219,8 @@ jobs:
 
   deploy-eks:
     name: Deploy to Amazon EKS
-    needs: publish-dockerhub
+    needs:
+      - publish-dockerhub
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
 
