@@ -1,0 +1,16 @@
+# Configuración no sensible compartida por los microservicios del backend.
+# Las credenciales de PostgreSQL se inyectan desde el Secret db-credentials.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: et
+data:
+  PYTHON_SERVICE_NAME: "python-service"
+  PYTHON_SERVICE_PORT: "8001"
+  PYTHON_DB_SCHEMA: "public"
+  NODE_SERVICE_NAME: "node-service"
+  NODE_SERVICE_PORT: "8002"
+  NODE_DB_SCHEMA: "public"
+  PYTHON_SERVICE_URL: "http://python-service:8001"
+  NODE_SERVICE_URL: "http://node-service:8002"

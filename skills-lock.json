@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "fastapi": {
+      "commit": "0124309edd2a59c8413716739e267c4f4e6e2d14",
+      "computedHash": "141f0146e357365d518029ccc74e5b0a256f9a352573c65856780995d1bea52c",
+      "skillPath": "fastapi/.agents/skills/fastapi/SKILL.md",
+      "source": "fastapi/fastapi",
+      "sourceType": "github"
+    },
+    "nodejs-best-practices": {
+      "commit": "595eabf38537b79382c29f56f585cfc69e9052c9",
+      "computedHash": "52eb0299a742be2f2db6a245a31fb3f3b3cfcfa8adf033b909d389bd1a803d7f",
+      "skillPath": "skills/nodejs-best-practices/SKILL.md",
+      "source": "sickn33/agentic-awesome-skills",
+      "sourceType": "github"
+    },
+    "terraform-style-guide": {
+      "commit": "5e30fa5c867ba6777c37e4206babfd08049c396f",
+      "computedHash": "39a686ad7d71d99e5fbead0a5cbd666c096af8d38d152f7597eb314e5b2b622c",
+      "skillPath": "plugins/terraform/skills/terraform-style-guide/SKILL.md",
+      "source": "hashicorp/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -1,6 +1,6 @@
 # Guía de Contribución (`CONTRIBUTING.md`)
 
-Gracias por contribuir a este proyecto. Este documento establece las convenciones de **ramas, commits, Pull Requests y validación automatizada** que debemos seguir para mantener una estrategia de **Trunk-Based Development** ágil, estable y de alta calidad.
+Este documento establece las convenciones de **ramas, commits, Pull Requests y validación automatizada** que debemos seguir para mantener una estrategia de **Trunk-Based Development** ágil, estable y de alta calidad.
 
 > Toda participación en este repositorio está regida por nuestro [Código de Conducta](CODE_OF_CONDUCT.md).
 

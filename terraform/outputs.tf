@@ -22,20 +22,20 @@ output "kubeconfig_command" {
   value = "aws eks update-kubeconfig --region ${var.region} --name ${module.eks.cluster_name}"
 }
 
-output "ecr_repository_urls" {
-  value = module.resources.ecr_repository_urls
-}
-
-output "ecr_login_command" {
-  value = "aws ecr get-login-password --region ${var.region} | docker login --username AWS --password-stdin ${module.resources.ecr_registry}"
+output "microservice_urls" {
+  description = "URLs públicas de los microservicios expuestos por el ALB."
+  value = {
+    for name, ms in var.microservices :
+    name => "http://${module.alb.dns_name}/${coalesce(ms.rewrite_prefix, name)}"
+  }
 }
 
 output "docker_push_commands" {
+  description = "Comandos de referencia para construir y publicar cada microservicio en Docker Hub."
   value = {
-    for name, url in module.resources.ecr_repository_urls : name => join(" && ", [
-      "docker build -t ${name}:latest <ruta-${name}>",
-      "docker tag ${name}:latest ${url}:latest",
-      "docker push ${url}:latest",
+    for name in keys(var.microservices) : name => join("; ", [
+      "docker build -t ${var.dockerhub_namespace != "" ? var.dockerhub_namespace : "<DOCKERHUB_USER>"}/${name}:latest backend/${name}",
+      "docker push ${var.dockerhub_namespace != "" ? var.dockerhub_namespace : "<DOCKERHUB_USER>"}/${name}:latest",
     ])
   }
 }

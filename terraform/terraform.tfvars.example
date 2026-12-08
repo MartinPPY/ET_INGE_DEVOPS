@@ -1,5 +1,6 @@
-region       = "us-east-1"
-project_name = "et"
+region              = "us-east-1"
+project_name        = "et"
+dockerhub_namespace = "<DOCKERHUB_USER>"
 
 kubernetes_version  = "1.36"
 node_instance_types = ["t3.large"]
@@ -9,21 +10,26 @@ node_max_size       = 4
 
 postgres_version  = "18"
 db_instance_class = "db.t3.micro"
-db_name           = "microservices_db"
-db_username       = "microservices_user"
+db_name           = "ettransversal"
+db_username       = "et_user"
 db_password       = "<DB_PASSWORD>" # minimo 8 caracteres, sin / @ " ni espacios
 
-# Microservicios expuestos por el ALB vía NodePort.
-# Déjalo vacío para desplegar solo la infraestructura base (VPC, EKS, RDS, ALB y observabilidad).
-# Cuando agregues servicios en Kubernetes, declara aquí cada servicio y usa el mismo nodePort en su Service K8s:
-# microservices = {
-#   mi-servicio = {
-#     node_port     = 30081
-#     path_patterns = ["/mi-ruta", "/mi-ruta/*"]
-#     health_path   = "/health"
-#   }
-# }
-microservices = {}
+# Microservicios expuestos por el ALB vía NodePort (imágenes en Docker Hub).
+# Cada Service en k8s/backend/ debe usar el mismo nodePort y nombre de Deployment.
+microservices = {
+  python-service = {
+    node_port      = 30081
+    path_patterns  = ["/python", "/python/*"]
+    rewrite_prefix = "python"
+    health_path    = "/health"
+  }
+  node-service = {
+    node_port      = 30082
+    path_patterns  = ["/node", "/node/*"]
+    rewrite_prefix = "node"
+    health_path    = "/health"
+  }
+}
 
 # Kiali y Prometheus (addons de Istio) públicos en listeners propios del ALB.
 # Los Services de k8s/observability/ deben usar estos nodePort.
