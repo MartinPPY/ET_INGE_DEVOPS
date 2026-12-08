@@ -57,7 +57,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}-runtime
 
       - name: Scan runtime image for critical vulnerabilities (Trivy)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ matrix.service }}:runtime
           format: table
@@ -84,7 +84,7 @@ jobs:
             detect --source=/repo --redact --verbose --exit-code 1
 
       - name: Dependency, IaC & secret scan (Trivy FS)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           scan-type: fs
           scan-ref: .
