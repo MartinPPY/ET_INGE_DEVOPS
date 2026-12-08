@@ -11,6 +11,8 @@ El formato está basado en [Keep a Changelog 1.1.0](https://keepachangelog.com/e
 ## [Unreleased]
 
 ### Agregado
+- Pipeline de CI/CD en GitHub Actions (`.github/workflows/ci-cd.yml`) disparado en `push` a `develop`/`main` y `pull_request` hacia `main`, con construcción multi-stage de imágenes Docker, ejecución de pruebas unitarias dentro del contenedor, publicación condicionada a Docker Hub y etapa de despliegue a EKS.
+- Pruebas unitarias contenerizadas para `python-service` (`backend/python-service/tests/test_main.py` con `pytest` en `requirements-dev.txt`) y `node-service` (`backend/node-service/tests/index.test.js` con `node:test`).
 - Manifiestos de Kubernetes en `k8s/backend/` (`configmap.yaml`, `python-service.yaml`, `node-service.yaml`) para desplegar los microservicios del backend desde **Docker Hub** con `NodePort` (`30081`/`30082`), etiquetas de Istio/Kiali, probes diferenciados y límites de recursos para CloudWatch Container Insights.
 - Reglas de `URL Rewrite` (`transform` / `url_rewrite_config`) en el módulo `terraform/modules/alb` para exponer `/python/*` y `/node/*` en el puerto `80` sin modificar el código de `backend/`.
 - Recurso `aws_db_parameter_group` en `terraform/modules/rds` con `rds.force_ssl = 0` para compatibilidad directa de `node-service` con RDS PostgreSQL en subred privada.

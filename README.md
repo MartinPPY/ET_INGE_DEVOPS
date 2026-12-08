@@ -11,5 +11,17 @@ Se utilizará una estrategia de Trunk Based Development, por lo que existira una
 - **`k8s/`**: Manifiestos de Kubernetes compuestos por el namespace `et` (`istio-injection=enabled`), los Services `NodePort` públicos para Kiali (`30083`) y Prometheus (`30084`), y los despliegues de `backend/` (`ConfigMap`, `Deployments` y `Services` `NodePort` `30081` y `30082` consumiendo imágenes públicas desde Docker Hub).
 - **[COMANDOS.md](COMANDOS.md)**: Guía paso a paso en PowerShell para publicar las imágenes en Docker Hub, aprovisionar la infraestructura con Terraform, conectar `kubectl` al clúster `et-eks`, instalar Istio, Prometheus y Kiali, desplegar los microservicios, validar observabilidad en CloudWatch y ejecutar la limpieza completa.
 
+## Pipeline CI/CD (GitHub Actions)
+
+- **Workflow:** [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml)
+- **Disparadores:** `push` a `develop` y `main`, `pull_request` hacia `main`, y ejecución manual (`workflow_dispatch`).
+- **Etapas:**
+  1. **`build-and-test`:** construye la etapa `test` de cada `Dockerfile` multi-stage (`python-service` y `node-service`), ejecuta las pruebas unitarias dentro del contenedor (`pytest -v` y `npm test`) y valida la construcción de la imagen productiva (`runtime`, usuario no-root).
+  2. **`publish-dockerhub`:** se ejecuta solo si pasan las pruebas (en `push` a `develop`/`main` o ejecución manual) y publica `<DOCKERHUB_USERNAME>/python-service` y `<DOCKERHUB_USERNAME>/node-service` en Docker Hub (`latest`, rama y `sha-<commit>`).
+  3. **`deploy-eks`:** en `main`, aplica los manifiestos de `k8s/backend/` y verifica el `rollout status` en EKS cuando existen credenciales AWS activas en los Secrets del repositorio.
+- **Secrets requeridos en GitHub (`Settings → Secrets and variables → Actions`):**
+  - `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN` (obligatorios para publicar en Docker Hub).
+  - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_SESSION_TOKEN` (opcionales, para despliegue automático en EKS mientras la sesión de AWS Academy está activa).
+
 
 

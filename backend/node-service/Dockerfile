@@ -1,4 +1,4 @@
-FROM node:20-alpine
+FROM node:20-alpine AS base
 
 WORKDIR /app
 
@@ -6,6 +6,16 @@ COPY package.json ./
 RUN npm install --omit=dev
 
 COPY src ./src
+
+FROM base AS test
+
+COPY tests ./tests
+
+CMD ["npm", "test"]
+
+FROM base AS runtime
+
+USER node
 
 EXPOSE 8002
 
