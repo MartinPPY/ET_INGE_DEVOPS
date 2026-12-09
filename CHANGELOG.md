@@ -11,6 +11,7 @@ El formato está basado en [Keep a Changelog 1.1.0](https://keepachangelog.com/e
 ## [Unreleased]
 
 ### Agregado
+- Endpoint `GET /productos/resumen` (resumen agregado de inventario: `total_productos`, `total_stock`, `valor_inventario`, `sin_stock`) y metadato `version` (`0.2.0`) en `node-service`, junto con sus pruebas unitarias en `backend/node-service/tests/index.test.js`.
 - Licencia MIT en `LICENCE.md`.
 - Análisis estático y de seguridad en CI/CD: **SonarQube/SonarCloud** con Quality Gate bloqueante (`sonar-project.properties`), escaneo de secretos con **Gitleaks**, análisis de vulnerabilidades críticas en dependencias e imágenes con **Trivy** y **Snyk**, y actualizaciones automáticas con **Dependabot** (`.github/dependabot.yml`), interrumpiendo publicación y despliegue ante fallos críticos.
 - Pipeline de CI/CD en GitHub Actions (`.github/workflows/ci-cd.yml`) disparado en `push` a `develop`/`main` y `pull_request` hacia `main`, con construcción multi-stage de imágenes Docker, ejecución de pruebas unitarias dentro del contenedor, publicación condicionada a Docker Hub y etapa de despliegue a EKS.

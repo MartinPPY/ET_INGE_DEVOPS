@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createApp, parseIdProducto, validarProducto } = require("../src/index");
+const { calcularResumenInventario, createApp, parseIdProducto, validarProducto } = require("../src/index");
 
 function createInMemoryDeps() {
   const store = new Map();
@@ -98,6 +98,7 @@ test("GET / and GET /health return expected payloads and 503 on DB error", async
     assert.equal(rootRes.status, 200);
     const rootBody = await rootRes.json();
     assert.equal(rootBody.runtime, "nodejs-express");
+    assert.equal(rootBody.version, "0.2.0");
     assert.equal(rootBody.table, "producto");
 
     const okHealth = await fetch(`${baseUrl}/health`);
@@ -173,6 +174,72 @@ test("CRUD /productos works end-to-end and validates errors", async () => {
   });
 });
 
+test("calcularResumenInventario aggregates totals, inventory value and out-of-stock count", () => {
+  assert.deepEqual(calcularResumenInventario([]), {
+    total_productos: 0,
+    total_stock: 0,
+    valor_inventario: 0,
+    sin_stock: 0,
+  });
+
+  const resumen = calcularResumenInventario([
+    { precio: 10000, stock: 3 },
+    { precio: 25000, stock: 0 },
+    {},
+  ]);
+  assert.deepEqual(resumen, {
+    total_productos: 3,
+    total_stock: 3,
+    valor_inventario: 30000,
+    sin_stock: 2,
+  });
+});
+
+test("GET /productos/resumen returns aggregated inventory metrics", async () => {
+  const mem = createInMemoryDeps();
+  await withServer(mem.deps, async (baseUrl) => {
+    const emptySummaryRes = await fetch(`${baseUrl}/productos/resumen`);
+    assert.equal(emptySummaryRes.status, 200);
+    const emptySummary = await emptySummaryRes.json();
+    assert.equal(emptySummary.version, "0.2.0");
+    assert.equal(emptySummary.total_productos, 0);
+    assert.equal(emptySummary.total_stock, 0);
+    assert.equal(emptySummary.valor_inventario, 0);
+    assert.equal(emptySummary.sin_stock, 0);
+
+    await fetch(`${baseUrl}/productos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        nombre_producto: "Teclado Mecanico",
+        descripcion: "Switch red",
+        precio: 50000,
+        stock: 4,
+      }),
+    });
+    await fetch(`${baseUrl}/productos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        nombre_producto: "Mouse Agotado",
+        descripcion: "Sensor optico",
+        precio: 20000,
+        stock: 0,
+      }),
+    });
+
+    const summaryRes = await fetch(`${baseUrl}/productos/resumen`);
+    assert.equal(summaryRes.status, 200);
+    const summary = await summaryRes.json();
+    assert.equal(summary.service, "node-service");
+    assert.equal(summary.version, "0.2.0");
+    assert.equal(summary.total_productos, 2);
+    assert.equal(summary.total_stock, 4);
+    assert.equal(summary.valor_inventario, 200000);
+    assert.equal(summary.sin_stock, 1);
+  });
+});
+
 test("CRUD /productos returns 500 when database operations throw", async () => {
   const failingDeps = {
     async checkDbConnection() {
@@ -197,6 +264,7 @@ test("CRUD /productos returns 500 when database operations throw", async () => {
 
   await withServer(failingDeps, async (baseUrl) => {
     assert.equal((await fetch(`${baseUrl}/productos`)).status, 500);
+    assert.equal((await fetch(`${baseUrl}/productos/resumen`)).status, 500);
     assert.equal((await fetch(`${baseUrl}/productos/1`)).status, 500);
     assert.equal(
       (

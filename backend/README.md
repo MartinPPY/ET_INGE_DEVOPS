@@ -7,7 +7,7 @@ Esta carpeta contiene los dos microservicios del proyecto y su configuración de
 | Servicio | Stack | Puerto | Endpoints principales |
 | :--- | :--- | :---: | :--- |
 | `python-service` | Python 3.12 + FastAPI + SQLAlchemy | `8001` | `GET /`, `GET /health`, CRUD `/productos` |
-| `node-service` | Node.js 20 + Express + `pg` | `8002` | `GET /`, `GET /health`, CRUD `/productos` |
+| `node-service` | Node.js 22 + Express + `pg` | `8002` | `GET /`, `GET /health`, CRUD `/productos`, `GET /productos/resumen` |
 | `postgres` | PostgreSQL 17 (`ETTRANSVERSAL`) | `5432` | Base de datos compartida por ambos servicios |
 
 ## Base de datos (`ETTRANSVERSAL`)
@@ -46,6 +46,9 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8001/productos -ContentType
 
 # Listar productos desde node-service (8002)
 Invoke-RestMethod http://localhost:8002/productos
+
+# Consultar resumen agregado del inventario desde node-service (8002)
+Invoke-RestMethod http://localhost:8002/productos/resumen
 ```
 
 Para detener y limpiar los contenedores locales:
