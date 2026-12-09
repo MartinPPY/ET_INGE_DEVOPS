@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
         - name: python-service
-          image: docker.io/<DOCKERHUB_USER>/python-service:latest
+          image: docker.io/admin620/python-service:latest
           imagePullPolicy: Always
           ports:
             - name: http

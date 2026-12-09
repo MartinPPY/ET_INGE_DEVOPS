@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
         - name: node-service
-          image: docker.io/<DOCKERHUB_USER>/node-service:latest
+          image: docker.io/admin620/node-service:latest
           imagePullPolicy: Always
           ports:
             - name: http
