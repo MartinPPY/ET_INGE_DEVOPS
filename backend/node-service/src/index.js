@@ -54,6 +54,29 @@ function validarProducto(body, { partial = false } = {}) {
   return { errores, datos };
 }
 
+function calcularResumenInventario(productos) {
+  let totalStock = 0;
+  let valorInventario = 0;
+  let sinStock = 0;
+
+  for (const item of productos) {
+    const stock = Number(item.stock ?? 0);
+    const precio = Number(item.precio ?? 0);
+    totalStock += stock;
+    valorInventario += precio * stock;
+    if (stock === 0) {
+      sinStock += 1;
+    }
+  }
+
+  return {
+    total_productos: productos.length,
+    total_stock: totalStock,
+    valor_inventario: valorInventario,
+    sin_stock: sinStock,
+  };
+}
+
 function createApp(deps = {}) {
   const dbCheck = deps.checkDbConnection || checkDbConnection;
   const listProducts = deps.listarProductos || listarProductos;
@@ -68,6 +91,7 @@ function createApp(deps = {}) {
   app.get("/", (_req, res) => {
     res.json({
       service: config.serviceName,
+      version: config.serviceVersion,
       runtime: "nodejs-express",
       database: config.db.database,
       table: "producto",
@@ -101,6 +125,21 @@ function createApp(deps = {}) {
     } catch (err) {
       console.error("[node-service] Error al listar productos:", err.message);
       res.status(500).json({ detail: "Error al listar productos" });
+    }
+  });
+
+  app.get("/productos/resumen", async (_req, res) => {
+    try {
+      const productos = await listProducts();
+      const resumen = calcularResumenInventario(productos);
+      res.json({
+        service: config.serviceName,
+        version: config.serviceVersion,
+        ...resumen,
+      });
+    } catch (err) {
+      console.error("[node-service] Error al calcular resumen de inventario:", err.message);
+      res.status(500).json({ detail: "Error al calcular resumen de inventario" });
     }
   });
 
@@ -209,6 +248,7 @@ if (require.main === module) {
 
 module.exports = {
   app,
+  calcularResumenInventario,
   createApp,
   parseIdProducto,
   validarProducto,

@@ -2,6 +2,7 @@ require("dotenv").config();
 
 const config = {
   serviceName: process.env.SERVICE_NAME || "node-service",
+  serviceVersion: process.env.SERVICE_VERSION || "0.2.0",
   port: Number(process.env.SERVICE_PORT || 8002),
   pythonServiceUrl: process.env.PYTHON_SERVICE_URL || "http://python-service:8001",
   db: {
