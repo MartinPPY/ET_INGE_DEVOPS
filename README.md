@@ -12,6 +12,63 @@ Se utilizará una estrategia de Trunk Based Development, por lo que existira una
 - **`k8s/`**: Manifiestos de Kubernetes compuestos por el namespace `et` (`istio-injection=enabled`), los Services `NodePort` públicos para Kiali (`30083`) y Prometheus (`30084`), y los despliegues de `backend/` (`ConfigMap`, `Deployments` y `Services` `NodePort` `30081` y `30082` consumiendo imágenes públicas desde Docker Hub).
 - **[COMANDOS.md](COMANDOS.md)**: Guía paso a paso en PowerShell para publicar las imágenes en Docker Hub, aprovisionar la infraestructura con Terraform, conectar `kubectl` al clúster `et-eks`, instalar Istio, Prometheus y Kiali, desplegar los microservicios, validar observabilidad en CloudWatch y ejecutar la limpieza completa.
 
+## Arquitectura de Observabilidad en EKS (Istio, Kiali, Prometheus y CloudWatch)
+
+```mermaid
+flowchart TB
+    User["Usuario / Cliente"] --> ALB["Application Load Balancer (et-alb)"]
+
+    subgraph AWS_VPC["VPC 10.0.0.0/16 - Subredes Privadas"]
+        subgraph EKS["Clúster Amazon EKS (et-eks)"]
+            subgraph NS_ET["Namespace: et (istio-injection=enabled)"]
+                PY["python-service :8001\n+ sidecar Envoy (istio-proxy)\nNodePort 30081"]
+                NODE["node-service :8002\n+ sidecar Envoy (istio-proxy)\nNodePort 30082"]
+            end
+
+            subgraph NS_ISTIO["Namespace: istio-system"]
+                ISTIOD["istiod (Control Plane\nService Mesh + mTLS PERMISSIVE)"]
+                PROM["Prometheus :9090\nNodePort 30084"]
+                KIALI["Kiali :20001\nNodePort 30083"]
+            end
+
+            subgraph NS_CW["Namespace: amazon-cloudwatch (Add-on EKS)"]
+                CWAGENT["cloudwatch-agent\n(DaemonSet métricas)"]
+                FLUENT["fluent-bit\n(DaemonSet logs)"]
+            end
+        end
+
+        RDS[("RDS PostgreSQL\nettransversal :5432")]
+    end
+
+    subgraph AWS_CW["Amazon CloudWatch"]
+        CW_METRICS["Container Insights\n(Métricas nodos, pods, ALB y RDS)"]
+        CW_LOGS["CloudWatch Logs\n/aws/containerinsights/et-eks/*"]
+        CW_DASH["Dashboard y Alarmas\n(CPU, Memoria, 5XX, Latencia p99)"]
+    end
+
+    ALB -- "HTTP :80 (/python/* -> /*)" --> PY
+    ALB -- "HTTP :80 (/node/* -> /*)" --> NODE
+    ALB -- "HTTP :20001 (/kiali)" --> KIALI
+    ALB -- "HTTP :9090" --> PROM
+
+    PY --> RDS
+    NODE --> RDS
+
+    ISTIOD -. "Inyección y config Envoy" .-> PY
+    ISTIOD -. "Inyección y config Envoy" .-> NODE
+    PROM -- "Scrape métricas Envoy\n(istio_requests_total)" --> PY
+    PROM -- "Scrape métricas Envoy\n(istio_requests_total)" --> NODE
+    KIALI -- "Consulta métricas y topología" --> PROM
+    KIALI -. "Estado del mesh" .-> ISTIOD
+
+    CWAGENT -- "Métricas nodos y pods" --> CW_METRICS
+    FLUENT -- "Logs application/host/dataplane" --> CW_LOGS
+    ALB -. "Métricas HTTP 5XX / latencia" .-> CW_METRICS
+    RDS -. "Métricas CPU / memoria libre" .-> CW_METRICS
+    CW_METRICS --> CW_DASH
+    CW_LOGS --> CW_DASH
+```
+
 ## Pipeline CI/CD y Seguridad (GitHub Actions)
 
 - **Workflow:** [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml)
@@ -33,5 +90,5 @@ Se utilizará una estrategia de Trunk Based Development, por lo que existira una
 
 Es importante aclarar que en estos tiempos el uso de la IA ya es una realidad en el mundo IT y quien no se adapte a esta metodologia sera considerado **deprecado**. En nuestro caso utilizamos el agente de programación antigravity quien nos ayudo a poder realizar este encargo. Ante esto se creo un fichero llamado `AGENTS.md` el cual diseñamos para orientar a la IA para que nos ayude en este proceso. al igual que utilizamos carpetas como `.agents/` que utiliza el agente para cargar skills que son buenas practicas de desarrollo y contexto que utiliza para no gastar tokens en analizar el codigo por completo.
 
-Dicho esto nos ayudo tambien a la redacción de ficheros importantes para el repositorio, los cuales fueron revisados para su publicación en github.
+Dicho esto nos ayudo tambien a la redacción de ficheros importantes para el repositorio, los cuales fueron revisados para su publicación en github. Ademas se utilizaron herramientas como terraform para simplificar el despliegue de infraestructura en AWS, ahorrandonos tiempo para realizar configuraciones en el EKS junto con Istio y Kiali.
 
