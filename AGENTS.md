@@ -34,9 +34,9 @@ Ademas consiste en la implementación de **CI/CD** utilizando github actions par
 - Terraform para despliegue y tambien mantener Iac
 
 ## Comandos
-- Dev / build / lint:
-- Test de un archivo:
-- Suite completa:
+- Dev / build / lint: `docker compose -f backend/docker-compose.yml up --build`
+- Test de un archivo: `docker build --target test -t python-service:test backend/python-service && docker run --rm python-service:test` (o equivalente para `node-service`)
+- Suite completa: ejecutar etapa `test` de ambos contenedores (`python-service` y `node-service`) o `node --test tests/*.test.js` / `pytest -v`
 
 ## Skills del proyecto
 - Si el repositorio contiene skills locales o configuradas, consulta su descripción antes de iniciar tareas especializadas y cárgalas/aplícalas solo cuando coincidan con la intención de la tarea.

@@ -1,0 +1,299 @@
+name: CI/CD Backend Pipeline
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build, Unit Tests & Image Scan (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - python-service
+          - node-service
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build test container image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend/${{ matrix.service }}
+          file: ./backend/${{ matrix.service }}/Dockerfile
+          target: test
+          load: true
+          tags: ${{ matrix.service }}:test
+          cache-from: type=gha,scope=${{ matrix.service }}-test
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}-test
+
+      - name: Run unit tests inside container
+        run: docker run --rm ${{ matrix.service }}:test
+
+      - name: Build runtime production image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend/${{ matrix.service }}
+          file: ./backend/${{ matrix.service }}/Dockerfile
+          target: runtime
+          load: true
+          tags: ${{ matrix.service }}:runtime
+          cache-from: type=gha,scope=${{ matrix.service }}-runtime
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}-runtime
+
+      - name: Scan runtime image for critical vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: ${{ matrix.service }}:runtime
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL
+
+  security-scan:
+    name: Security Scan (Secrets & Dependencies)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository (full history for secret scanning)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Secret scanning (Gitleaks)
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/repo" \
+            zricethezav/gitleaks:latest \
+            detect --source=/repo --redact --verbose --exit-code 1
+
+      - name: Dependency, IaC & secret scan (Trivy FS)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL
+
+      - name: Check Snyk token availability
+        id: snyk_check
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          if [ -n "$SNYK_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::SNYK_TOKEN no esta configurado; se ejecuto Trivy FS + Gitleaks. Agrega SNYK_TOKEN en Secrets para habilitar tambien Snyk."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Node.js dependencies for Snyk scan
+        if: steps.snyk_check.outputs.enabled == 'true'
+        run: npm --prefix backend/node-service install --omit=dev
+
+      - name: Snyk dependency scan (Node.js)
+        if: steps.snyk_check.outputs.enabled == 'true'
+        uses: snyk/actions/node@master
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          args: --file=backend/node-service/package.json --severity-threshold=critical
+
+      - name: Set up Python for Snyk scan
+        if: steps.snyk_check.outputs.enabled == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies for Snyk scan
+        if: steps.snyk_check.outputs.enabled == 'true'
+        run: python -m pip install -r backend/python-service/requirements.txt
+
+      - name: Set up Snyk CLI
+        if: steps.snyk_check.outputs.enabled == 'true'
+        uses: snyk/actions/setup@master
+
+      - name: Snyk dependency scan (Python)
+        if: steps.snyk_check.outputs.enabled == 'true'
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: snyk test --file=backend/python-service/requirements.txt --command=python --severity-threshold=critical
+
+  sonarqube-analysis:
+    name: Static Code Analysis (SonarQube)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository (full history for SonarQube)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify SonarQube token
+        id: sonar_check
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::Falta el secret SONAR_TOKEN en GitHub Actions para ejecutar el analisis estatico de SonarQube/SonarCloud."
+            exit 1
+          fi
+
+      - name: Set up Node.js for coverage report
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Generate Node.js test coverage (LCOV)
+        run: |
+          npm --prefix backend/node-service install --omit=dev
+          mkdir -p backend/node-service/coverage
+          node --test --experimental-test-coverage \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=lcov --test-reporter-destination=backend/node-service/coverage/lcov.info \
+            backend/node-service/tests/index.test.js
+
+      - name: SonarQube / SonarCloud Scan & Quality Gate
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || 'https://sonarcloud.io' }}
+        with:
+          args: >
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || secrets.SONAR_PROJECT_KEY || 'MartinPPY_ET_INGE_DEVOPS' }}
+            ${{ (vars.SONAR_ORGANIZATION || secrets.SONAR_ORGANIZATION) && format('-Dsonar.organization={0}', vars.SONAR_ORGANIZATION || secrets.SONAR_ORGANIZATION) || '' }}
+            -Dsonar.qualitygate.wait=true
+
+  publish-dockerhub:
+    name: Publish to Docker Hub (${{ matrix.service }})
+    needs:
+      - build-and-test
+      - security-scan
+      - sonarqube-analysis
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - python-service
+          - node-service
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Docker Hub credentials
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::Faltan los secrets DOCKERHUB_USERNAME y/o DOCKERHUB_TOKEN en GitHub Actions."
+            exit 1
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Generate Docker image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.service }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push runtime image to Docker Hub
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend/${{ matrix.service }}
+          file: ./backend/${{ matrix.service }}/Dockerfile
+          target: runtime
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.service }}-runtime
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}-runtime
+
+  deploy-eks:
+    name: Deploy to Amazon EKS
+    needs:
+      - publish-dockerhub
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check AWS deployment secrets
+        id: aws_check
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -n "$AWS_ACCESS_KEY_ID" ] && [ -n "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Se omite el despliegue automatico en EKS porque no hay credenciales AWS activas en los Secrets (AWS Academy Learner Lab)."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure AWS credentials
+        if: steps.aws_check.outputs.enabled == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - name: Update kubeconfig for EKS
+        if: steps.aws_check.outputs.enabled == 'true'
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+          EKS_CLUSTER_NAME: ${{ vars.EKS_CLUSTER_NAME || 'et-eks' }}
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$EKS_CLUSTER_NAME"
+
+      - name: Deploy backend manifests to Kubernetes
+        if: steps.aws_check.outputs.enabled == 'true'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          kubectl apply -f k8s/namespace.yaml
+          kubectl apply -f k8s/backend/configmap.yaml
+          sed "s|<DOCKERHUB_USER>|${DOCKERHUB_USERNAME}|g" k8s/backend/python-service.yaml | kubectl apply -f -
+          sed "s|<DOCKERHUB_USER>|${DOCKERHUB_USERNAME}|g" k8s/backend/node-service.yaml | kubectl apply -f -
+          kubectl -n et set image deployment/python-service python-service="docker.io/${DOCKERHUB_USERNAME}/python-service:sha-${SHORT_SHA}"
+          kubectl -n et set image deployment/node-service node-service="docker.io/${DOCKERHUB_USERNAME}/node-service:sha-${SHORT_SHA}"
+          kubectl -n et rollout status deployment/python-service --timeout=180s
+          kubectl -n et rollout status deployment/node-service --timeout=180s

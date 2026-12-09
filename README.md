@@ -11,5 +11,20 @@ Se utilizará una estrategia de Trunk Based Development, por lo que existira una
 - **`k8s/`**: Manifiestos de Kubernetes compuestos por el namespace `et` (`istio-injection=enabled`), los Services `NodePort` públicos para Kiali (`30083`) y Prometheus (`30084`), y los despliegues de `backend/` (`ConfigMap`, `Deployments` y `Services` `NodePort` `30081` y `30082` consumiendo imágenes públicas desde Docker Hub).
 - **[COMANDOS.md](COMANDOS.md)**: Guía paso a paso en PowerShell para publicar las imágenes en Docker Hub, aprovisionar la infraestructura con Terraform, conectar `kubectl` al clúster `et-eks`, instalar Istio, Prometheus y Kiali, desplegar los microservicios, validar observabilidad en CloudWatch y ejecutar la limpieza completa.
 
+## Pipeline CI/CD y Seguridad (GitHub Actions)
+
+- **Workflow:** [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml)
+- **Configuraciones adicionales:** [`sonar-project.properties`](sonar-project.properties) y [`.github/dependabot.yml`](.github/dependabot.yml)
+- **Disparadores:** `push` a `develop` y `main`, `pull_request` hacia `main`, y ejecución manual (`workflow_dispatch`).
+- **Etapas y controles de calidad/seguridad (bloquean el despliegue si fallan):**
+  1. **`build-and-test`:** construye la etapa `test` de cada `Dockerfile` multi-stage (`python-service` y `node-service`), ejecuta las pruebas unitarias dentro del contenedor (`pytest -v` y `npm test`), construye la imagen productiva (`runtime`, usuario no-root) y escanea vulnerabilidades críticas en la imagen con **Trivy**.
+  2. **`security-scan`:** ejecuta escaneo de secretos con **Gitleaks**, análisis de dependencias/secretos con **Trivy FS** y escaneo de dependencias con **Snyk** (Python y Node.js) interrumpiendo el pipeline ante hallazgos críticos. Además, **Dependabot** revisa semanalmente dependencias de Python, Node.js, Docker, Terraform y GitHub Actions.
+  3. **`sonarqube-analysis`:** ejecuta análisis estático de código con **SonarQube / SonarCloud** en cada PR a `main` y push, bloqueando el flujo si no pasa el Quality Gate (`sonar.qualitygate.wait=true`).
+  4. **`publish-dockerhub`:** se ejecuta solo si pasan `build-and-test`, `security-scan` y `sonarqube-analysis` (en `push` a `develop`/`main` o ejecución manual) y publica `<DOCKERHUB_USERNAME>/python-service` y `<DOCKERHUB_USERNAME>/node-service` en Docker Hub (`latest`, rama y `sha-<commit>`).
+  5. **`deploy-eks`:** en `main`, aplica los manifiestos de `k8s/backend/` y verifica el `rollout status` en EKS cuando existen credenciales AWS activas en los Secrets del repositorio.
+- **Secrets y Variables en GitHub (`Settings → Secrets and variables → Actions`):**
+  - **Secrets:** `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `SONAR_TOKEN`, `SNYK_TOKEN` (recomendado para activar Snyk junto a Trivy/Gitleaks), y opcionales `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` (para despliegue automático en EKS mientras la sesión de AWS Academy está activa).
+  - **Variables (opcionales para SonarQube/SonarCloud):** `SONAR_HOST_URL` (por defecto `https://sonarcloud.io`), `SONAR_PROJECT_KEY` (por defecto `MartinPPY_ET_INGE_DEVOPS`) y `SONAR_ORGANIZATION` (requerida en SonarCloud).
+
 
 
