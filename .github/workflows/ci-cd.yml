@@ -259,13 +259,23 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
-          if [ -n "$AWS_ACCESS_KEY_ID" ] && [ -n "$AWS_SECRET_ACCESS_KEY" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
             echo "::notice::Se omite el despliegue automatico en EKS porque no hay credenciales AWS activas en los Secrets (AWS Academy Learner Lab)."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          if [[ "$AWS_ACCESS_KEY_ID" == ASIA* ]] && [ -z "$AWS_SESSION_TOKEN" ]; then
+            echo "::error::AWS_ACCESS_KEY_ID es temporal (ASIA*) y requiere AWS_SESSION_TOKEN actualizado de AWS Academy."
+            exit 1
+          fi
+          if [ -z "$DOCKERHUB_USERNAME" ]; then
+            echo "::error::Falta el secret DOCKERHUB_USERNAME para resolver las imagenes en EKS."
+            exit 1
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
 
       - name: Configure AWS credentials
         if: steps.aws_check.outputs.enabled == 'true'
@@ -287,13 +297,45 @@ jobs:
         if: steps.aws_check.outputs.enabled == 'true'
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          RDS_ENDPOINT: ${{ secrets.RDS_ENDPOINT }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_PORT: ${{ vars.DB_PORT || '5432' }}
+          DB_NAME: ${{ vars.DB_NAME || 'ettransversal' }}
+          DB_USERNAME: ${{ vars.DB_USERNAME || 'et_user' }}
         run: |
+          set -euo pipefail
+          DOCKERHUB_USER_LOWER="${DOCKERHUB_USERNAME,,}"
           SHORT_SHA="${GITHUB_SHA::7}"
+
           kubectl apply -f k8s/namespace.yaml
           kubectl apply -f k8s/backend/configmap.yaml
-          sed "s|<DOCKERHUB_USER>|${DOCKERHUB_USERNAME}|g" k8s/backend/python-service.yaml | kubectl apply -f -
-          sed "s|<DOCKERHUB_USER>|${DOCKERHUB_USERNAME}|g" k8s/backend/node-service.yaml | kubectl apply -f -
-          kubectl -n et set image deployment/python-service python-service="docker.io/${DOCKERHUB_USERNAME}/python-service:sha-${SHORT_SHA}"
-          kubectl -n et set image deployment/node-service node-service="docker.io/${DOCKERHUB_USERNAME}/node-service:sha-${SHORT_SHA}"
+
+          if [ -n "$RDS_ENDPOINT" ] && [ -n "$DB_PASSWORD" ]; then
+            kubectl -n et create secret generic db-credentials \
+              --from-literal=POSTGRES_HOST="$RDS_ENDPOINT" \
+              --from-literal=POSTGRES_PORT="$DB_PORT" \
+              --from-literal=POSTGRES_DB="$DB_NAME" \
+              --from-literal=POSTGRES_USER="$DB_USERNAME" \
+              --from-literal=POSTGRES_PASSWORD="$DB_PASSWORD" \
+              --dry-run=client -o yaml | kubectl apply -f -
+          elif [ -n "$RDS_ENDPOINT" ] || [ -n "$DB_PASSWORD" ]; then
+            echo "::error::Configuracion incompleta: define ambos secrets RDS_ENDPOINT y DB_PASSWORD en GitHub Actions para sincronizar 'db-credentials'."
+            exit 1
+          elif ! kubectl -n et get secret db-credentials >/dev/null 2>&1; then
+            echo "::error::No existe el Secret 'db-credentials' en el namespace 'et'. Configura RDS_ENDPOINT y DB_PASSWORD en GitHub Secrets o crealo manualmente (paso 5 de COMANDOS.md)."
+            exit 1
+          fi
+
+          sed -E "s|docker.io/[^/]+/python-service:latest|docker.io/${DOCKERHUB_USER_LOWER}/python-service:sha-${SHORT_SHA}|g" \
+            k8s/backend/python-service.yaml | kubectl apply -f -
+          sed -E "s|docker.io/[^/]+/node-service:latest|docker.io/${DOCKERHUB_USER_LOWER}/node-service:sha-${SHORT_SHA}|g" \
+            k8s/backend/node-service.yaml | kubectl apply -f -
+
           kubectl -n et rollout status deployment/python-service --timeout=180s
           kubectl -n et rollout status deployment/node-service --timeout=180s
+
+      - name: Collect Kubernetes rollout diagnostics on failure
+        if: failure() && steps.aws_check.outputs.enabled == 'true'
+        run: |
+          kubectl -n et get pods -o wide || true
+          kubectl -n et get events --sort-by=.lastTimestamp | tail -n 30 || true

@@ -21,10 +21,12 @@ Se utilizará una estrategia de Trunk Based Development, por lo que existira una
   2. **`security-scan`:** ejecuta escaneo de secretos con **Gitleaks**, análisis de dependencias/secretos con **Trivy FS** y escaneo de dependencias con **Snyk** (Python y Node.js) interrumpiendo el pipeline ante hallazgos críticos. Además, **Dependabot** revisa semanalmente dependencias de Python, Node.js, Docker, Terraform y GitHub Actions.
   3. **`sonarqube-analysis`:** ejecuta análisis estático de código con **SonarQube / SonarCloud** en cada PR a `main` y push, bloqueando el flujo si no pasa el Quality Gate (`sonar.qualitygate.wait=true`).
   4. **`publish-dockerhub`:** se ejecuta solo si pasan `build-and-test`, `security-scan` y `sonarqube-analysis` (en `push` a `develop`/`main` o ejecución manual) y publica `<DOCKERHUB_USERNAME>/python-service` y `<DOCKERHUB_USERNAME>/node-service` en Docker Hub (`latest`, rama y `sha-<commit>`).
-  5. **`deploy-eks`:** en `main`, aplica los manifiestos de `k8s/backend/` y verifica el `rollout status` en EKS cuando existen credenciales AWS activas en los Secrets del repositorio.
+  5. **`deploy-eks`:** en `main`, valida las credenciales de AWS Academy (incluyendo `AWS_SESSION_TOKEN` cuando la clave es `ASIA*`), sincroniza o verifica el Secret `db-credentials` en el namespace `et`, aplica los manifiestos de `k8s/backend/` en un único rollout con el tag `:sha-<commit>` (normalizando el usuario de Docker Hub a minúsculas), verifica `rollout status` y recolecta diagnóstico de pods/eventos si falla. Requiere clúster EKS, RDS, ALB e Istio aprovisionados previamente según [COMANDOS.md](COMANDOS.md).
 - **Secrets y Variables en GitHub (`Settings → Secrets and variables → Actions`):**
-  - **Secrets:** `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `SONAR_TOKEN`, `SNYK_TOKEN` (recomendado para activar Snyk junto a Trivy/Gitleaks), y opcionales `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` (para despliegue automático en EKS mientras la sesión de AWS Academy está activa).
-  - **Variables (opcionales para SonarQube/SonarCloud):** `SONAR_HOST_URL` (por defecto `https://sonarcloud.io`), `SONAR_PROJECT_KEY` (por defecto `MartinPPY_ET_INGE_DEVOPS`) y `SONAR_ORGANIZATION` (requerida en SonarCloud).
+  - **Secrets:** `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `SONAR_TOKEN`, `SNYK_TOKEN` (recomendado para activar Snyk junto a Trivy/Gitleaks); opcionales para despliegue automático en EKS: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` (sesión vigente de AWS Academy), `RDS_ENDPOINT` y `DB_PASSWORD` (para sincronizar automáticamente el Secret `db-credentials`; si no se definen, `db-credentials` debe existir previamente en el clúster).
+  - **Variables opcionales:**
+    - SonarQube/SonarCloud: `SONAR_HOST_URL` (por defecto `https://sonarcloud.io`), `SONAR_PROJECT_KEY` (por defecto `MartinPPY_ET_INGE_DEVOPS`) y `SONAR_ORGANIZATION` (requerida en SonarCloud).
+    - EKS y BD: `AWS_REGION` (por defecto `us-east-1`), `EKS_CLUSTER_NAME` (por defecto `et-eks`), `DB_NAME` (por defecto `ettransversal`), `DB_USERNAME` (por defecto `et_user`) y `DB_PORT` (por defecto `5432`).
 
 
 

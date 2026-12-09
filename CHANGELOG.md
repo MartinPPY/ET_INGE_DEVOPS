@@ -11,6 +11,7 @@ El formato está basado en [Keep a Changelog 1.1.0](https://keepachangelog.com/e
 ## [Unreleased]
 
 ### Agregado
+- Licencia MIT en `LICENCE.md`.
 - Análisis estático y de seguridad en CI/CD: **SonarQube/SonarCloud** con Quality Gate bloqueante (`sonar-project.properties`), escaneo de secretos con **Gitleaks**, análisis de vulnerabilidades críticas en dependencias e imágenes con **Trivy** y **Snyk**, y actualizaciones automáticas con **Dependabot** (`.github/dependabot.yml`), interrumpiendo publicación y despliegue ante fallos críticos.
 - Pipeline de CI/CD en GitHub Actions (`.github/workflows/ci-cd.yml`) disparado en `push` a `develop`/`main` y `pull_request` hacia `main`, con construcción multi-stage de imágenes Docker, ejecución de pruebas unitarias dentro del contenedor, publicación condicionada a Docker Hub y etapa de despliegue a EKS.
 - Pruebas unitarias contenerizadas para `python-service` (`backend/python-service/tests/test_main.py` con `pytest` en `requirements-dev.txt`) y `node-service` (`backend/node-service/tests/index.test.js` con `node:test`).
@@ -43,7 +44,7 @@ El formato está basado en [Keep a Changelog 1.1.0](https://keepachangelog.com/e
 - Recursos y outputs de Amazon ECR (`aws_ecr_repository`, `ecr_repository_urls`, `ecr_registry` y `ecr_login_command`) en `terraform/`.
 
 ### Corregido
-<!-- Correcciones de errores -->
+- Etapa `deploy-eks` de `.github/workflows/ci-cd.yml`: validación obligatoria de `AWS_SESSION_TOKEN` para credenciales temporales de AWS Academy (`ASIA*`), sincronización idempotente (vía Secrets `RDS_ENDPOINT`/`DB_PASSWORD`) o verificación temprana del Secret `db-credentials`, normalización de `DOCKERHUB_USERNAME` a minúsculas, sustitución directa del tag `:sha-<commit>` en un único rollout y recolección de diagnóstico de pods/eventos en caso de fallo.
 
 ### Seguridad
 <!-- Cambios relacionados con vulnerabilidades o endurecimiento de seguridad -->
