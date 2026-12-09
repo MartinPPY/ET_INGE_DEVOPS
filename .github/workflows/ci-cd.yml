@@ -158,6 +158,20 @@ jobs:
             exit 1
           fi
 
+      - name: Set up Node.js for coverage report
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Generate Node.js test coverage (LCOV)
+        run: |
+          npm --prefix backend/node-service install --omit=dev
+          mkdir -p backend/node-service/coverage
+          node --test --experimental-test-coverage \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=lcov --test-reporter-destination=backend/node-service/coverage/lcov.info \
+            backend/node-service/tests/index.test.js
+
       - name: SonarQube / SonarCloud Scan & Quality Gate
         uses: SonarSource/sonarqube-scan-action@v5
         env:

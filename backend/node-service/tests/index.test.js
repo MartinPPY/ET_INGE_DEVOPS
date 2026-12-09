@@ -164,5 +164,65 @@ test("CRUD /productos works end-to-end and validates errors", async () => {
 
     const notFoundRes = await fetch(`${baseUrl}/productos/${created.id_producto}`);
     assert.equal(notFoundRes.status, 404);
+
+    assert.equal((await fetch(`${baseUrl}/productos/abc`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stock: 1 }) })).status, 400);
+    assert.equal((await fetch(`${baseUrl}/productos/999`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stock: -1 }) })).status, 400);
+    assert.equal((await fetch(`${baseUrl}/productos/999`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stock: 2 }) })).status, 404);
+    assert.equal((await fetch(`${baseUrl}/productos/abc`, { method: "DELETE" })).status, 400);
+    assert.equal((await fetch(`${baseUrl}/productos/999`, { method: "DELETE" })).status, 404);
+  });
+});
+
+test("CRUD /productos returns 500 when database operations throw", async () => {
+  const failingDeps = {
+    async checkDbConnection() {
+      throw new Error("db down");
+    },
+    async listarProductos() {
+      throw new Error("list failed");
+    },
+    async obtenerProductoPorId() {
+      throw new Error("get failed");
+    },
+    async crearProducto() {
+      throw new Error("create failed");
+    },
+    async actualizarProducto() {
+      throw new Error("update failed");
+    },
+    async eliminarProducto() {
+      throw new Error("delete failed");
+    },
+  };
+
+  await withServer(failingDeps, async (baseUrl) => {
+    assert.equal((await fetch(`${baseUrl}/productos`)).status, 500);
+    assert.equal((await fetch(`${baseUrl}/productos/1`)).status, 500);
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/productos`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nombre_producto: "Item",
+            descripcion: "Desc",
+            precio: 100,
+            stock: 1,
+          }),
+        })
+      ).status,
+      500
+    );
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/productos/1`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ stock: 2 }),
+        })
+      ).status,
+      500
+    );
+    assert.equal((await fetch(`${baseUrl}/productos/1`, { method: "DELETE" })).status, 500);
   });
 });
