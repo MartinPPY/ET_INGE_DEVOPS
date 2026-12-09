@@ -120,7 +120,7 @@ jobs:
 
       - name: Set up Python for Snyk scan
         if: steps.snyk_check.outputs.enabled == 'true'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
